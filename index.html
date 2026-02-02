@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="es" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Juego de Emparejamiento</title>
+  <script src="/_sdk/element_sdk.js"></script>
+  <style>
+    body {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      overflow: auto;
+    }
+    
+    * {
+      box-sizing: border-box;
+    }
+
+    @keyframes celebrate {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.1); }
+    }
+
+    @keyframes confetti {
+      0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(300px) rotate(720deg); opacity: 0; }
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.05); }
+    }
+
+    .celebrating {
+      animation: celebrate 0.5s ease-in-out;
+    }
+
+    .confetti {
+      position: fixed;
+      width: 10px;
+      height: 10px;
+      pointer-events: none;
+      animation: confetti 2s ease-out forwards;
+    }
+
+    .pulsing {
+      animation: pulse 0.5s ease-in-out;
+    }
+
+    .card {
+      transition: all 0.3s ease;
+      cursor: pointer;
+    }
+
+    .card:hover:not(.matched):not(.selected) {
+      transform: translateY(-4px);
+      box-shadow: 0 8px 16px rgba(0,0,0,0.15);
+    }
+
+    .card.selected {
+      transform: scale(1.05);
+      box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+    }
+
+    .card.matched {
+      opacity: 0.7;
+      cursor: default;
+    }
+  </style>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>@view-transition { navigation: auto; }</style>
+  <script src="/_sdk/data_sdk.js" type="text/javascript"></script>
+ </head>
+ <body class="h-full">
+  <div id="app-wrapper" class="h-full w-full" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">
+   <div class="min-h-full p-8">
+    <div class="max-w-6xl mx-auto"><!-- Header -->
+     <div class="text-center mb-8">
+      <h1 id="game-title" class="text-5xl font-bold mb-2" style="color: #ffffff;">🎯 Empareja los Términos</h1>
+      <p id="subtitle" class="text-2xl" style="color: #f0f0f0;">Geometría Básica</p>
+     </div><!-- Instructions -->
+     <div class="rounded-2xl p-6 mb-6" style="background: rgba(255,255,255,0.95);">
+      <p id="instructions" class="text-lg text-center" style="color: #4a5568;">📝 Selecciona un término y su definición correcta para emparejarlos</p>
+     </div><!-- Game Info -->
+     <div class="flex justify-between items-center mb-6">
+      <div class="rounded-xl px-6 py-3" style="background: rgba(255,255,255,0.95);"><span class="text-lg font-semibold" style="color: #667eea;">✨ Emparejamientos: <span id="score">0</span> / 6</span>
+      </div>
+      <div class="rounded-xl px-6 py-3" style="background: rgba(255,255,255,0.95);"><span id="hints-label" class="text-lg font-semibold" style="color: #764ba2;">💡 Pistas usadas: <span id="hints-used">0</span></span>
+      </div>
+     </div><!-- Game Board -->
+     <div class="grid grid-cols-2 gap-6 mb-6"><!-- Terms Column -->
+      <div>
+       <h2 class="text-2xl font-bold mb-4 text-center" style="color: #ffffff;">Términos</h2>
+       <div id="terms-container" class="space-y-3"></div>
+      </div><!-- Definitions Column -->
+      <div>
+       <h2 class="text-2xl font-bold mb-4 text-center" style="color: #ffffff;">Definiciones</h2>
+       <div id="definitions-container" class="space-y-3"></div>
+      </div>
+     </div><!-- Controls -->
+     <div class="flex justify-center gap-4"><button id="hint-btn" class="card rounded-xl px-8 py-4 font-bold text-xl" style="background: #fbbf24; color: #78350f;"> 💡 <span id="hint-button-text">Pista</span> </button> <button id="reset-btn" class="card rounded-xl px-8 py-4 font-bold text-xl" style="background: #ef4444; color: #ffffff;"> 🔄 <span id="reset-button-text">Reiniciar</span> </button>
+     </div><!-- Success Message -->
+     <div id="success-message" class="hidden mt-6 rounded-2xl p-8 text-center" style="background: rgba(255,255,255,0.95);">
+      <h2 class="text-4xl font-bold mb-2" style="color: #10b981;">🎉 <span id="success-text">¡Excelente trabajo!</span></h2>
+      <p class="text-xl" style="color: #4a5568;">Has completado todos los emparejamientos correctamente</p>
+     </div>
+    </div>
+   </div>
+  </div>
+  <script>
+    const defaultConfig = {
+      game_title: "🎯 Empareja los Términos",
+      subtitle: "Geometría Básica",
+      instructions_text: "📝 Selecciona un término y su definición correcta para emparejarlos",
+      hint_button_text: "Pista",
+      reset_button_text: "Reiniciar",
+      success_message: "¡Excelente trabajo!",
+      hints_label: "💡 Pistas usadas:",
+      primary_color: "#667eea",
+      secondary_color: "#764ba2",
+      card_color: "#ffffff",
+      text_color: "#1f2937",
+      accent_color: "#fbbf24",
+      font_family: "Space Grotesk",
+      font_size: 16
+    };
+
+    const gameData = [
+      { id: 1, term: "Triángulo", definition: "Polígono de tres lados y tres ángulos" },
+      { id: 2, term: "Círculo", definition: "Figura plana cuyos puntos equidistan del centro" },
+      { id: 3, term: "Perímetro", definition: "Suma de las longitudes de todos los lados" },
+      { id: 4, term: "Área", definition: "Medida de la superficie de una figura plana" },
+      { id: 5, term: "Diámetro", definition: "Segmento que une dos puntos del círculo pasando por el centro" },
+      { id: 6, term: "Radio", definition: "Distancia del centro a cualquier punto del círculo" }
+    ];
+
+    let selectedTerm = null;
+    let selectedDefinition = null;
+    let matchedPairs = new Set();
+    let hintsUsed = 0;
+
+    function shuffleArray(array) {
+      const shuffled = [...array];
+      for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+      }
+      return shuffled;
+    }
+
+    function renderGame() {
+      const termsContainer = document.getElementById('terms-container');
+      const defsContainer = document.getElementById('definitions-container');
+      
+      const shuffledTerms = shuffleArray(gameData);
+      const shuffledDefs = shuffleArray(gameData);
+
+      termsContainer.innerHTML = '';
+      defsContainer.innerHTML = '';
+
+      shuffledTerms.forEach(item => {
+        const card = document.createElement('div');
+        card.className = 'card rounded-xl p-4 font-semibold text-center';
+        card.style.background = defaultConfig.card_color;
+        card.style.color = defaultConfig.text_color;
+        card.style.fontFamily = `${defaultConfig.font_family}, Arial, sans-serif`;
+        card.style.fontSize = `${defaultConfig.font_size * 1.125}px`;
+        card.dataset.id = item.id;
+        card.dataset.type = 'term';
+        card.textContent = item.term;
+        
+        if (matchedPairs.has(item.id)) {
+          card.classList.add('matched');
+          card.style.background = '#d1fae5';
+          card.style.borderLeft = '4px solid #10b981';
+        }
+        
+        card.addEventListener('click', () => selectCard(card, 'term', item.id));
+        termsContainer.appendChild(card);
+      });
+
+      shuffledDefs.forEach(item => {
+        const card = document.createElement('div');
+        card.className = 'card rounded-xl p-4 text-center';
+        card.style.background = defaultConfig.card_color;
+        card.style.color = defaultConfig.text_color;
+        card.style.fontFamily = `${defaultConfig.font_family}, Arial, sans-serif`;
+        card.style.fontSize = `${defaultConfig.font_size}px`;
+        card.dataset.id = item.id;
+        card.dataset.type = 'definition';
+        card.textContent = item.definition;
+        
+        if (matchedPairs.has(item.id)) {
+          card.classList.add('matched');
+          card.style.background = '#d1fae5';
+          card.style.borderLeft = '4px solid #10b981';
+        }
+        
+        card.addEventListener('click', () => selectCard(card, 'definition', item.id));
+        defsContainer.appendChild(card);
+      });
+
+      updateScore();
+    }
+
+    function selectCard(card, type, id) {
+      if (matchedPairs.has(id)) return;
+
+      if (type === 'term') {
+        if (selectedTerm) {
+          selectedTerm.classList.remove('selected');
+          selectedTerm.style.background = defaultConfig.card_color;
+        }
+        selectedTerm = card;
+        card.classList.add('selected');
+        card.style.background = '#e0e7ff';
+      } else {
+        if (selectedDefinition) {
+          selectedDefinition.classList.remove('selected');
+          selectedDefinition.style.background = defaultConfig.card_color;
+        }
+        selectedDefinition = card;
+        card.classList.add('selected');
+        card.style.background = '#e0e7ff';
+      }
+
+      if (selectedTerm && selectedDefinition) {
+        checkMatch();
+      }
+    }
+
+    function checkMatch() {
+      const termId = parseInt(selectedTerm.dataset.id);
+      const defId = parseInt(selectedDefinition.dataset.id);
+
+      if (termId === defId) {
+        matchedPairs.add(termId);
+        
+        selectedTerm.classList.add('celebrating');
+        selectedDefinition.classList.add('celebrating');
+        
+        createConfetti(selectedTerm);
+        createConfetti(selectedDefinition);
+        
+        setTimeout(() => {
+          selectedTerm.classList.remove('selected', 'celebrating');
+          selectedDefinition.classList.remove('selected', 'celebrating');
+          selectedTerm = null;
+          selectedDefinition = null;
+          renderGame();
+          
+          if (matchedPairs.size === gameData.length) {
+            showSuccess();
+          }
+        }, 600);
+      } else {
+        selectedTerm.classList.add('pulsing');
+        selectedDefinition.classList.add('pulsing');
+        
+        setTimeout(() => {
+          selectedTerm.classList.remove('selected', 'pulsing');
+          selectedDefinition.classList.remove('selected', 'pulsing');
+          selectedTerm.style.background = defaultConfig.card_color;
+          selectedDefinition.style.background = defaultConfig.card_color;
+          selectedTerm = null;
+          selectedDefinition = null;
+        }, 500);
+      }
+    }
+
+    function createConfetti(element) {
+      const rect = element.getBoundingClientRect();
+      const colors = ['#fbbf24', '#ef4444', '#10b981', '#3b82f6', '#8b5cf6'];
+      
+      for (let i = 0; i < 15; i++) {
+        const confetti = document.createElement('div');
+        confetti.className = 'confetti';
+        confetti.style.left = `${rect.left + rect.width / 2}px`;
+        confetti.style.top = `${rect.top + rect.height / 2}px`;
+        confetti.style.background = colors[Math.floor(Math.random() * colors.length)];
+        confetti.style.animationDelay = `${Math.random() * 0.2}s`;
+        document.body.appendChild(confetti);
+        
+        setTimeout(() => confetti.remove(), 2000);
+      }
+    }
+
+    function updateScore() {
+      document.getElementById('score').textContent = matchedPairs.size;
+      document.getElementById('hints-used').textContent = hintsUsed;
+    }
+
+    function showHint() {
+      const unmatched = gameData.filter(item => !matchedPairs.has(item.id));
+      if (unmatched.length === 0) return;
+      
+      const randomItem = unmatched[Math.floor(Math.random() * unmatched.length)];
+      
+      const termCard = document.querySelector(`[data-type="term"][data-id="${randomItem.id}"]`);
+      const defCard = document.querySelector(`[data-type="definition"][data-id="${randomItem.id}"]`);
+      
+      if (termCard && defCard) {
+        termCard.style.background = '#fef3c7';
+        defCard.style.background = '#fef3c7';
+        
+        setTimeout(() => {
+          if (!matchedPairs.has(randomItem.id)) {
+            termCard.style.background = defaultConfig.card_color;
+            defCard.style.background = defaultConfig.card_color;
+          }
+        }, 2000);
+        
+        hintsUsed++;
+        updateScore();
+      }
+    }
+
+    function resetGame() {
+      matchedPairs.clear();
+      selectedTerm = null;
+      selectedDefinition = null;
+      hintsUsed = 0;
+      document.getElementById('success-message').classList.add('hidden');
+      renderGame();
+    }
+
+    function showSuccess() {
+      const successDiv = document.getElementById('success-message');
+      successDiv.classList.remove('hidden');
+      
+      for (let i = 0; i < 50; i++) {
+        setTimeout(() => {
+          const confetti = document.createElement('div');
+          confetti.className = 'confetti';
+          confetti.style.left = `${Math.random() * window.innerWidth}px`;
+          confetti.style.top = '0px';
+          confetti.style.background = ['#fbbf24', '#ef4444', '#10b981', '#3b82f6', '#8b5cf6'][Math.floor(Math.random() * 5)];
+          document.body.appendChild(confetti);
+          setTimeout(() => confetti.remove(), 2000);
+        }, i * 50);
+      }
+    }
+
+    async function onConfigChange(config) {
+      const customFont = config.font_family || defaultConfig.font_family;
+      const baseFontStack = 'Arial, sans-serif';
+      const baseSize = config.font_size || defaultConfig.font_size;
+
+      document.getElementById('game-title').textContent = config.game_title || defaultConfig.game_title;
+      document.getElementById('game-title').style.fontFamily = `${customFont}, ${baseFontStack}`;
+      document.getElementById('game-title').style.fontSize = `${baseSize * 2}px`;
+      document.getElementById('game-title').style.color = config.card_color || defaultConfig.card_color;
+
+      document.getElementById('subtitle').textContent = config.subtitle || defaultConfig.subtitle;
+      document.getElementById('subtitle').style.fontFamily = `${customFont}, ${baseFontStack}`;
+      document.getElementById('subtitle').style.fontSize = `${baseSize * 1.25}px`;
+      document.getElementById('subtitle').style.color = config.card_color || defaultConfig.card_color;
+
+      document.getElementById('instructions').textContent = config.instructions_text || defaultConfig.instructions_text;
+      document.getElementById('instructions').style.fontFamily = `${customFont}, ${baseFontStack}`;
+      document.getElementById('instructions').style.fontSize = `${baseSize * 1.125}px`;
+      document.getElementById('instructions').style.color = config.text_color || defaultConfig.text_color;
+
+      document.getElementById('hint-button-text').textContent = config.hint_button_text || defaultConfig.hint_button_text;
+      document.getElementById('reset-button-text').textContent = config.reset_button_text || defaultConfig.reset_button_text;
+      document.getElementById('success-text').textContent = config.success_message || defaultConfig.success_message;
+      
+      const hintsLabelElement = document.getElementById('hints-label');
+      const hintsLabelText = config.hints_label || defaultConfig.hints_label;
+      hintsLabelElement.childNodes[0].textContent = hintsLabelText + ' ';
+
+      const appWrapper = document.getElementById('app-wrapper');
+      const primaryColor = config.primary_color || defaultConfig.primary_color;
+      const secondaryColor = config.secondary_color || defaultConfig.secondary_color;
+      appWrapper.style.background = `linear-gradient(135deg, ${primaryColor} 0%, ${secondaryColor} 100%)`;
+
+      const hintBtn = document.getElementById('hint-btn');
+      hintBtn.style.background = config.accent_color || defaultConfig.accent_color;
+      hintBtn.style.fontFamily = `${customFont}, ${baseFontStack}`;
+      hintBtn.style.fontSize = `${baseSize * 1.25}px`;
+
+      const resetBtn = document.getElementById('reset-btn');
+      resetBtn.style.fontFamily = `${customFont}, ${baseFontStack}`;
+      resetBtn.style.fontSize = `${baseSize * 1.25}px`;
+
+      renderGame();
+    }
+
+    document.getElementById('hint-btn').addEventListener('click', showHint);
+    document.getElementById('reset-btn').addEventListener('click', resetGame);
+
+    if (window.elementSdk) {
+      window.elementSdk.init({
+        defaultConfig,
+        onConfigChange,
+        mapToCapabilities: (config) => ({
+          recolorables: [
+            {
+              get: () => config.primary_color || defaultConfig.primary_color,
+              set: (value) => {
+                config.primary_color = value;
+                window.elementSdk.setConfig({ primary_color: value });
+              }
+            },
+            {
+              get: () => config.secondary_color || defaultConfig.secondary_color,
+              set: (value) => {
+                config.secondary_color = value;
+                window.elementSdk.setConfig({ secondary_color: value });
+              }
+            },
+            {
+              get: () => config.card_color || defaultConfig.card_color,
+              set: (value) => {
+                config.card_color = value;
+                window.elementSdk.setConfig({ card_color: value });
+              }
+            },
+            {
+              get: () => config.text_color || defaultConfig.text_color,
+              set: (value) => {
+                config.text_color = value;
+                window.elementSdk.setConfig({ text_color: value });
+              }
+            },
+            {
+              get: () => config.accent_color || defaultConfig.accent_color,
+              set: (value) => {
+                config.accent_color = value;
+                window.elementSdk.setConfig({ accent_color: value });
+              }
+            }
+          ],
+          borderables: [],
+          fontEditable: {
+            get: () => config.font_family || defaultConfig.font_family,
+            set: (value) => {
+              config.font_family = value;
+              window.elementSdk.setConfig({ font_family: value });
+            }
+          },
+          fontSizeable: {
+            get: () => config.font_size || defaultConfig.font_size,
+            set: (value) => {
+              config.font_size = value;
+              window.elementSdk.setConfig({ font_size: value });
+            }
+          }
+        }),
+        mapToEditPanelValues: (config) => new Map([
+          ['game_title', config.game_title || defaultConfig.game_title],
+          ['subtitle', config.subtitle || defaultConfig.subtitle],
+          ['instructions_text', config.instructions_text || defaultConfig.instructions_text],
+          ['hint_button_text', config.hint_button_text || defaultConfig.hint_button_text],
+          ['reset_button_text', config.reset_button_text || defaultConfig.reset_button_text],
+          ['success_message', config.success_message || defaultConfig.success_message],
+          ['hints_label', config.hints_label || defaultConfig.hints_label]
+        ])
+      });
+    }
+
+    renderGame();
+  </script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9c7b0936a11f4ffb',t:'MTc3MDA0OTQzNy4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
